@@ -1,5 +1,3 @@
-import 'dotenv/config';
-
 import '@/scripts/loadConfig';
 import '@/scripts/loadLogger';
 import '@/scripts/validateEnvironmentVariables';
