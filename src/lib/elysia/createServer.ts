@@ -1,12 +1,14 @@
-import { Elysia } from 'elysia';
+import { Elysia, ParseError, ValidationError, status } from 'elysia';
 import { openapi } from '@elysia/openapi';
 import { cors } from '@elysia/cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import routes from '@/elysia/routes';
+import { graphqlPath } from '@/elysia/routes/api/graphql';
 import crons from '@/elysia/crons';
 import { getClientIp } from '@/elysia/middlewares/addCustomMethods';
 import handleErrors from '@/elysia/middlewares/handleErrors';
+import createRateLimiter from '@/elysia/middlewares/rateLimit';
 import {
   acquireRequestLock,
   releaseRequestLock
@@ -16,46 +18,73 @@ import {
   startRequestLog
 } from '@/elysia/middlewares/requestLogger';
 
+// const docsPath = '/docs';
+// const docsTheme = new HTMLRewriter().on('head', {
+//   element(head) {
+//     head.append('<style>html:has(body.dark-mode) { filter: grayscale(1); }</style>', { html: true });
+//   }
+// });
+
 async function createServer() {
   const swaggerSpec = JSON.parse(
     fs.readFileSync(path.join(process.cwd(), 'openapi.json'), 'utf-8')
   );
 
-  const app = new Elysia({
-    websocket: {
-      maxPayloadLength: config.server.socket.maxpayload,
-      idleTimeout: config.server.socket.keepalive ? 0 : 120
-    }
-  })
+  const isRateLimited = createRateLimiter();
+  const app = new Elysia()
+    .onRequest(({ request, server, set }) => {
+      startRequestLog(request, getClientIp(request, server));
+      if (isRateLimited(request, server?.requestIP(request)?.address ?? null)) {
+        set.headers['retry-after'] = '1';
+        set.headers['cache-control'] = 'no-store';
+        set.headers['access-control-allow-origin'] = '*';
+        set.headers['access-control-expose-headers'] = 'Retry-After';
+        return status(429, { error: 'Too many requests.' });
+      }
+    })
     .use(cors({
       origin: true,
       credentials: false
     }))
-    .onRequest(({ request, server }) => {
-      startRequestLog(request, getClientIp(request, server));
-    })
     .onBeforeHandle(async ({ request, body, server }) => {
       await acquireRequestLock(request, body, getClientIp(request, server));
     })
-    .onAfterResponse(({ request, set }) => {
+    .onAfterResponse(({ request, responseValue, set }) => {
       releaseRequestLock(request);
-      finishRequestLog(request, typeof set.status === 'number' ? set.status : 200);
+      const statusCode = responseValue instanceof Response ? responseValue.status : set.status;
+      finishRequestLog(request, typeof statusCode === 'number' ? statusCode : 200);
     })
-    .onError(({ code, error, request }) => {
+    .onError(({ error, request, path }) => {
       releaseRequestLock(request);
 
-      const response = handleErrors(code, error);
-      finishRequestLog(request, response.code);
+      if ((path === graphqlPath || path === `${graphqlPath}/`) &&
+          (error instanceof ParseError || error instanceof ValidationError)) {
+        finishRequestLog(request, 400);
+        return status(400, { errors: [{ message: 'Expected a JSON object with a GraphQL query string.' }] });
+      }
+
+      const response = handleErrors(error);
+      finishRequestLog(request, response.status);
 
       return response;
     })
+    .use(crons)
+    .use(routes)
+    // .onAfterHandle(({ responseValue }) => {
+    //   if (responseValue instanceof Response && responseValue.headers.get('content-type')?.startsWith('text/html')) {
+    //     return docsTheme.transform(responseValue);
+    //   }
+    // })
     .use(openapi({
       path: '/docs',
       provider: 'scalar',
+      openapiVersion: swaggerSpec.openapi,
+      embedSpec: true,
       exclude: {
         paths: [
           '/',
           '/socket',
+          graphqlPath,
           '/api/v1/users',
           '/api/v1/users/:user_id',
           '/api/v1/users/:user_id/storage',
@@ -66,8 +95,6 @@ async function createServer() {
       },
       documentation: swaggerSpec
     }))
-    .use(crons)
-    .use(routes)
     .listen(config.server.port, () => {
       logger.log('http', `Server is listening on port ${config.server.port}.`);
     });

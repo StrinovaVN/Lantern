@@ -38,6 +38,8 @@
     "typescript-eslint": "^8.75.0"
   },
   "dependencies": {
+    "@apollo/server": "^6.0.0",
+    "@elysia/apollo": "^2.0.0-beta.1",
     "@elysia/compress": "^2.0.0-rc.1",
     "@elysia/cors": "^2.0.0-rc.1",
     "@elysia/cron": "^2.0.0-rc.0",
@@ -49,6 +51,7 @@
     "dedent": "^1.7.2",
     "discord.js": "^14.28.1",
     "elysia": "^2.0.0-rc.9",
+    "graphql": "^17.1.0",
     "mongodb": "^7.10.0",
     "mongoose": "^9.13.4",
     "winston": "^3.19.0",

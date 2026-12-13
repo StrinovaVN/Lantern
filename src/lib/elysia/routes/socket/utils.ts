@@ -40,5 +40,6 @@ function disconnect(socket: Socket, id: string | null, error: string): void {
 
 export {
   disconnect,
-  send
+  send,
+  type Socket
 };

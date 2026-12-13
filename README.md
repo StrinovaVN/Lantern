@@ -1,6 +1,6 @@
 # 🔦 Lantern: Illuminate Your Discord Presence with Real-Time API and WebSocket
 
-Lantern is a powerful service designed to effortlessly broadcast your active Discord status to both a RESTful API endpoint (`lantern.rest/api/v1/users/:your_id`) and a WebSocket connection. Want to showcase your current Spotify tracks on your personal site? Lantern has you covered.
+Lantern exposes monitored Discord users' presence, activities and public key-value storage through REST and GraphQL. Use the WebSocket API to receive updates as they happen.
 
 While Lantern is ready to use out-of-the-box without the need for any deployment, it also offers the flexibility for self-hosting with minimal setup. Enjoy seamless integration and real-time updates with Lantern.
 
@@ -13,6 +13,8 @@ While Lantern is ready to use out-of-the-box without the need for any deployment
 ## Table of Contents
 
 - [API Docs](#api-docs)
+  - [Rate limits and authentication](#rate-limits-and-authentication)
+  - [GraphQL](#graphql)
   - [**GET** `/api/v1/users`](#get-apiv1users)
   - [**GET** `/api/v1/users/:id`](#get-apiv1usersid)
   - [WebSocket](#websocket)
@@ -36,9 +38,45 @@ While Lantern is ready to use out-of-the-box without the need for any deployment
 
 ## API Docs
 
-Lantern provides OpenAPI documentation for the RESTful API, which you can access at `https://lantern.strinovavn.com/docs`. The API offers endpoints to retrieve user data and key-value storage.
+| Interface | Where to use it |
+| --- | --- |
+| REST | Browse [OpenAPI docs](https://lantern.strinovavn.com/docs), download [`/docs/json`](https://lantern.strinovavn.com/docs/json), or read [openapi.json](openapi.json). |
+| GraphQL | Open [Playground](https://lantern.strinovavn.com/graphql) in a browser. Send queries to `POST /graphql` on the same host. |
+| WebSocket | Connect to `wss://lantern.strinovavn.com/socket` for real-time events. |
 
-You can also refer to the openapi.json file in the repository for the API documentation. The API endpoints are as follows:
+### Rate limits and authentication
+
+REST, GraphQL and the documentation pages share one HTTP request limit per client
+IP per server process. The default is **1 request per second**. On `429 Too Many
+Requests`, the body is `{"error":"Too many requests."}`. Wait the number of
+seconds in `Retry-After` (currently `1`) before trying again. WebSocket
+connections to `/socket` are exempt.
+
+Public reads need no credentials. A valid `X-API-Key` matching the server's
+`API_KEY` bypasses the limit and is required for `GET /api/v2/bans` and
+`GET /api/v2/timeouts`. A missing or invalid key does not bypass the limit.
+KV writes still require the user's own token in `Authorization`; that token
+alone does not bypass the limit.
+
+### GraphQL
+
+Open `/graphql` in a browser to use **GraphQL Playground** in development or
+production. Browse the schema under **Docs**, or run `{ monitoredUserCount }`
+to try a query.
+
+Send a JSON request to `POST /graphql` on the same host as the REST API, with
+`Content-Type: application/json`. Query `monitoredUserCount` for the total, or
+`user(id: ID!)` for a monitored user's public presence and key-value storage:
+
+```json
+{
+  "query": "query Presence($id: ID!) { monitoredUserCount user(id: $id) { metadata { username } status active_platforms { desktop mobile web } storage { key value } } }",
+  "variables": { "id": "123456789012345678" }
+}
+```
+
+`user` is `null` for an unmonitored ID. An invalid ID produces a GraphQL error
+with code `BAD_USER_INPUT`. Storage writes and moderation remain available via REST.
 
 #### GET `/api/v1/users`
 
@@ -151,7 +189,7 @@ Retrieve the data of users with the specified IDs.
         "icon_url": "https://cdn.discordapp.com/guild-tag-badges/1234567890123456789/abcdef1234567890.webp"
       },
       "status": "online",
-      "last_seen_at": null // This will be { unix: number, raw: string } if the user is offline and the last seen time is available
+      "last_seen_at": { "unix": null, "raw": null }
     },
     // Additional user objects
   ]
@@ -263,7 +301,7 @@ Retrieve the data of a user with the specified ID.
     "icon_url": "https://cdn.discordapp.com/guild-tag-badges/1234567890123456789/abcdef1234567890.webp"
   },
   "status": "online",
-  "last_seen_at": null // This will be { unix: number, raw: string } if the user is offline and the last seen time is available
+  "last_seen_at": { "unix": null, "raw": null }
 }
 ```
 
@@ -320,7 +358,7 @@ You should send `Opcode 2: Initialize` immediately after receiving `Opcode 1: He
   {
     "op": 2,
     "d": {
-      "user_id": "All"
+      "user_id": "ALL"
     }
   }
   ```
@@ -499,7 +537,7 @@ Additionally, if you want to add or remove a user from your subscription, you ca
     "t": "DISCONNECT",
     "op": 9,
     "d": {
-      "reason": "Connection timed out."
+      "error": "Connection timed out."
     }
   }
   ```
@@ -516,8 +554,8 @@ Additionally, if you want to add or remove a user from your subscription, you ca
     "t": "STORAGE_UPDATE",
     "op": 10,
     "d": {
-      // All key-value pairs for the user
-      "key": "value"
+      // Updated user data, including the public KV map
+      "storage": { "key": "value" }
     }
   }
   ```
@@ -566,7 +604,7 @@ Additionally, if you want to add or remove a user from your subscription, you ca
   {
     "op": 12,
     "d": {
-      "user_id": "All"
+      "user_id": "ALL"
     }
   }
   ```
@@ -610,14 +648,7 @@ Additionally, if you want to add or remove a user from your subscription, you ca
   }
   ```
 
-  ```json
-  {
-    "op": 14,
-    "d": {
-      "user_id": "All"
-    }
-  }
-  ```
+  If subscribed to `ALL`, close the connection to stop receiving updates.
 
 </details>
 
@@ -675,17 +706,17 @@ This opcode is sent when a key-value pair is created, updated or deleted.
   "t": "STORAGE_UPDATE",
   "op": 10,
   "d": {
-    // All key-value pairs for the user
-    "key": "value"
+    // Updated user data, including the public KV map
+    "storage": { "key": "value" }
   }
 }
 ```
 
 #### RESTful API
 
-For requests to the KV storage API, you will need to include the `Authorization` header with the value you get from the Lantern bot (use `/storage create token` command). The bot will provide you with a unique token that you can use to access the KV storage.
-
-Without the `Authorization` header, you can only access the data you have stored with the bot itself.
+Anyone can read a monitored user's KV storage. To create, update or delete values,
+send the raw token from the bot's `/storage create token` command in the
+`Authorization` header (no `Bearer` prefix).
 
 ##### GET `/api/v1/users/:user_id/storage`
 
@@ -859,7 +890,7 @@ Once you have the prerequisites installed, follow these steps to self-host Lante
 1. Clone the repository to your local machine:
 
 ```bash
-git clone https://github.com/discordplace/lantern.git
+git clone https://github.com/StrinovaVN/lantern.git
 ```
 
 1. Navigate to the cloned repository:
@@ -874,12 +905,15 @@ cd lantern
 bun install
 ```
 
-1. Rename the `.env.example` file to `.env` and fill in the configuration values:
+1. Copy [`.env.example`](.env.example) to `.env` and fill in the configuration values:
 
 ```env
 DISCORD_BOT_TOKEN=your_discord_bot_token
 MONGODB_URI=your_mongodb_uri
 MONGODB_NAME=your_mongodb_name
+API_KEY=your_private_server_api_key
+RATELIMITER=1
+RATE_LIMIT_TRUSTED_PROXIES=
 KV_TOKEN_ENCRYPTION_SECRET=your_256_bit_encryption_secret
 ```
 
@@ -887,7 +921,15 @@ KV_TOKEN_ENCRYPTION_SECRET=your_256_bit_encryption_secret
 >
 > - `KV_TOKEN_ENCRYPTION_SECRET` should be a 256-bit encryption secret that you generate. You can use a tool like [this](https://asecuritysite.com/encryption/plain). This secret is used to encrypt the KV storage token. So make sure to keep it secure.
 
-1. Fill these configuration values in the `config.toml` file with your own values:
+`RATELIMITER` accepts a positive integer in requests per second. After changing
+`.env`, restart the server (with Docker Compose, recreate the `api` container).
+By default the limiter uses the direct peer IP. Behind a reverse proxy, set
+`RATE_LIMIT_TRUSTED_PROXIES` to a comma-separated list of **direct proxy IPs as
+seen by Lantern**. Only for these peers does the limiter use the last address in
+`X-Forwarded-For`. The proxy must append the client IP or overwrite the header,
+as in the [Caddyfile](Caddyfile).
+
+1. Fill these configuration values in `src/config.toml` with your own values:
 
 ```toml
 base_guild_id = 'your_base_guild_id'
@@ -896,22 +938,22 @@ base_guild_id = 'your_base_guild_id'
 port = 8000
 ```
 
-1. Start the server. This builds the app and starts the server:
+1. Start the development server:
 
 ```bash
 bun dev
 ```
 
-1. The server should now be running on `http://localhost:8000`. You can access the API from this URL. The WebSocket connection is available at `ws://localhost:8000/socket`.
+1. With the example port above, open `http://localhost:8000/docs` for REST or `http://localhost:8000/graphql` for GraphQL Playground. The WebSocket URL is `ws://localhost:8000/socket`.
 
 2. (Optional) To register/unregister bot commands, run the following command:
 
 ```bash
-bun run bot:registerCommands
+bun run register:commands
 ```
   
 ```bash
-bun run bot:unregisterCommands
+bun run unregister:commands
 ```
 
 > [!NOTE]  
@@ -919,9 +961,6 @@ bun run bot:unregisterCommands
 >
 > - `PRESENCE INTENT`
 > - `GUILD MEMBERS INTENT`
-
-> [!NOTE]  
-> ****For production use**** you should connect your domain to Cloudflare. Without Cloudflare, the server will not be able to get the visitor's IP addresses. In development environment, server will use `unknown` as the IP addresses.
 
 ## Contributing
 

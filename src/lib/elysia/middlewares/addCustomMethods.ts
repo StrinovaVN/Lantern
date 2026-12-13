@@ -1,5 +1,4 @@
-import { status } from 'elysia';
-import type { Server } from 'elysia/universal/server';
+import { status, type Server } from 'elysia';
 
 function cleanIp(ip: string | null): string {
   if (!ip) return 'unknown';
@@ -29,8 +28,14 @@ function sendError(message: string, statusCode: number = 500) {
   });
 }
 
+function hasValidApiKey(request: Request): boolean {
+  const apiKey = process.env.API_KEY;
+  return Boolean(apiKey) && request.headers.get('x-api-key') === apiKey;
+}
+
 export {
   cleanIp,
   getClientIp,
+  hasValidApiKey,
   sendError
 };

@@ -3,7 +3,7 @@
   "info": {
     "title": "Lantern API",
     "version": "1.4.1",
-    "description": "API documentation for Lantern.",
+    "description": "Use this reference for Lantern's REST API. For GraphQL, open [Playground](/graphql) or send a JSON query to `POST /graphql`. For live presence updates, connect a WebSocket to `/socket`.\n\nAll HTTP endpoints, including GraphQL and documentation, share a per-IP limit on each server process (default: 1 request per second). A valid `X-API-Key` bypasses the limit. WebSocket connections are exempt. On HTTP 429, wait the number of seconds in `Retry-After` before retrying.\n\nPublic reads do not require credentials. Moderation requires `X-API-Key`. Storage writes require the user's raw KV token in `Authorization`, even when an API key is supplied.",
     "contact": {
       "name": "Strinova VietNam",
       "url": "https://strinovavn.com"
@@ -33,7 +33,42 @@
       "description": "Current moderation state in the base Discord guild."
     }
   ],
+  "security": [
+    {},
+    { "ApiKeyAuth": [] }
+  ],
   "paths": {
+    "/": {
+      "get": {
+        "operationId": "getServiceInfo",
+        "summary": "Get Lantern service information",
+        "responses": {
+          "200": {
+            "description": "Bot greeting, Discord invite and number of monitored users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["info", "discord", "currently_monitoring_users"],
+                      "properties": {
+                        "info": { "type": "string" },
+                        "discord": { "type": "string", "format": "uri" },
+                        "currently_monitoring_users": { "type": "integer", "minimum": 0 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
     "/api/v1/users": {
       "get": {
         "operationId": "getUsers",
@@ -87,6 +122,7 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -123,6 +159,7 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -159,6 +196,7 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -174,7 +212,8 @@
         "security": [
           {
             "KvTokenAuth": []
-          }
+          },
+          { "KvTokenAuth": [], "ApiKeyAuth": [] }
         ],
         "parameters": [
           {
@@ -194,6 +233,7 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -233,6 +273,7 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -248,7 +289,8 @@
         "security": [
           {
             "KvTokenAuth": []
-          }
+          },
+          { "KvTokenAuth": [], "ApiKeyAuth": [] }
         ],
         "parameters": [
           {
@@ -274,6 +316,7 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -289,7 +332,8 @@
         "security": [
           {
             "KvTokenAuth": []
-          }
+          },
+          { "KvTokenAuth": [], "ApiKeyAuth": [] }
         ],
         "parameters": [
           {
@@ -315,6 +359,7 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -330,7 +375,8 @@
         "security": [
           {
             "KvTokenAuth": []
-          }
+          },
+          { "KvTokenAuth": [], "ApiKeyAuth": [] }
         ],
         "parameters": [
           {
@@ -353,6 +399,7 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -389,6 +436,7 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -425,6 +473,7 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -438,13 +487,13 @@
         "type": "apiKey",
         "name": "x-api-key",
         "in": "header",
-        "description": "API key required by API v2 endpoints."
+        "description": "Server API_KEY. Required for moderation; optional on public endpoints to bypass rate limiting."
       },
       "KvTokenAuth": {
         "type": "apiKey",
         "name": "Authorization",
         "in": "header",
-        "description": "Raw KV token issued by the Lantern bot."
+        "description": "Raw per-user KV token issued by the Lantern bot. Required for storage writes; does not bypass rate limiting."
       }
     },
     "parameters": {
@@ -492,6 +541,21 @@
       }
     },
     "responses": {
+      "TooManyRequests": {
+        "description": "The client IP has reached its shared HTTP request limit. Retry after the indicated delay.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before retrying.",
+            "schema": { "type": "integer", "example": 1 }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" },
+            "example": { "error": "Too many requests." }
+          }
+        }
+      },
       "Success": {
         "description": "Operation completed successfully.",
         "content": {
@@ -513,7 +577,7 @@
         }
       },
       "Unauthorized": {
-        "description": "The KV token is missing or invalid.",
+        "description": "The credential required for this operation is missing or invalid: X-API-Key for moderation, or Authorization for storage writes.",
         "content": {
           "application/json": {
             "schema": {

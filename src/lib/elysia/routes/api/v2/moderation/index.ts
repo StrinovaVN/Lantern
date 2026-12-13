@@ -1,5 +1,6 @@
 import type { User } from 'discord.js';
 import { Elysia } from 'elysia';
+import { hasValidApiKey } from '@/elysia/middlewares/addCustomMethods';
 
 function createUserData(user: User) {
   return {
@@ -14,7 +15,7 @@ function createUserData(user: User) {
 
 const moderationRoute = new Elysia({ name: 'moderation-route' })
   .onBeforeHandle(({ request, status }) => {
-    if (request.headers.get('x-api-key') !== process.env.API_KEY) {
+    if (!hasValidApiKey(request)) {
       return status(401, { error: 'Unauthorized.' });
     }
   })

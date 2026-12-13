@@ -5,6 +5,7 @@ import userRoute from '@/elysia/routes/api/v1/users/[user_id]';
 import storageRoute from '@/elysia/routes/api/v1/users/[user_id]/storage';
 import storageKeyRoute from '@/elysia/routes/api/v1/users/[user_id]/storage/[key]';
 import moderationRoute from '@/elysia/routes/api/v2/moderation';
+import graphqlRoute from '@/elysia/routes/api/graphql';
 import socketRoute from '@/elysia/routes/socket';
 
 const routes = new Elysia({ name: 'routes' })
@@ -24,6 +25,7 @@ const routes = new Elysia({ name: 'routes' })
   .use(storageRoute)
   .use(storageKeyRoute)
   .use(moderationRoute)
+  .use(graphqlRoute)
   .use(socketRoute);
 
 export default routes;

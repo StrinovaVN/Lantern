@@ -1,14 +1,12 @@
 import { Elysia } from 'elysia';
-import type { ElysiaWS } from 'elysia/ws';
+import { websocket } from 'elysia/websocket';
 import * as Discord from 'discord.js';
 import User from '@/models/User';
 import getZodError from '@/utils/getZodError';
 import createUserData from '@/utils/bot/createUserData';
-import { disconnect, send } from '@/elysia/routes/socket/utils';
+import { disconnect, send, type Socket } from '@/elysia/routes/socket/utils';
 import Storage from '@/models/Storage';
 import { InitSchema } from '@/elysia/routes/socket/schemas';
-
-type Socket = ElysiaWS<Record<string, unknown>>;
 
 type InitData = {
   user_id?: string;
@@ -114,6 +112,10 @@ function parsePayload(message: unknown): SocketPayload | null {
 }
 
 const socketRoute = new Elysia({ name: 'socket-route' })
+  .use(websocket({
+    maxPayloadLength: config.server.socket.maxpayload,
+    idleTimeout: config.server.socket.keepalive ? 0 : 120
+  }))
   .ws('/socket', {
     open(socket) {
       send(socket, Opcodes.HELLO, {

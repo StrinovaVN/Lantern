@@ -1,8 +1,9 @@
+import { NotFound } from 'elysia';
 import notFoundHandler from '@/elysia/middlewares/notFoundHandler';
 import { sendError } from '@/elysia/middlewares/addCustomMethods';
 
-function handleErrors(code: string | number, error: unknown) {
-  if (code === 'NOT_FOUND') return notFoundHandler();
+function handleErrors(error: unknown) {
+  if (error instanceof NotFound) return notFoundHandler();
 
   logger.error(error);
 

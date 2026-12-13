@@ -11,7 +11,7 @@ function getZodError(data: unknown, schema: z.ZodSchema<unknown>): string | null
   const result = schema.safeParse(data);
   if (result.success) return null;
 
-  return result.error.errors[0].message;
+  return result.error.issues[0].message;
 }
 
 export default getZodError;
