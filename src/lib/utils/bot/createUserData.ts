@@ -11,7 +11,7 @@ import type {
 const userProfileRequests = new Map<string, Promise<Discord.User>>();
 
 async function fetchUserProfile(user: Discord.User): Promise<Discord.User> {
-  if (user.banner !== undefined && user.accentColor !== undefined) return user;
+  if (user.banner !== undefined) return user;
 
   const pendingRequest = userProfileRequests.get(user.id);
   if (pendingRequest) return pendingRequest;
@@ -180,7 +180,8 @@ async function createUserData(user_id: string, kv: Map<string, string> | {}): Pr
       avatar: user.avatar,
       avatar_url: user.avatarURL(),
       display_avatar_url: user.displayAvatarURL(),
-      banner: user.bannerURL() ?? user.hexAccentColor ?? null,
+      banner: user.banner ?? null,
+      banner_url: user.bannerURL() ?? null,
       bot: user.bot,
       flags: {
         human_readable: new Discord.UserFlagsBitField(user.flags?.bitfield)

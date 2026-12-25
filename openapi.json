@@ -485,13 +485,13 @@
         "type": "apiKey",
         "name": "X-Access-Key",
         "in": "header",
-        "description": "Server ACCESS_KEY. Required for moderation; does not bypass rate limiting."
+        "description": "Required for secure endpoints."
       },
       "RateLimitKeyAuth": {
         "type": "apiKey",
         "name": "X-Rate-Limit-Key",
         "in": "header",
-        "description": "Server RATE_LIMIT_KEY. Optional on all HTTP endpoints to bypass rate limiting; grants no access to protected data."
+        "description": "Optional to bypass rate limiting."
       },
       "KvTokenAuth": {
         "type": "apiKey",
@@ -621,6 +621,20 @@
       "UserData": {
         "type": "object",
         "description": "Current Discord data for a monitored user.",
+        "required": ["metadata"],
+        "properties": {
+          "metadata": {
+            "type": "object",
+            "required": ["avatar", "avatar_url", "display_avatar_url", "banner", "banner_url"],
+            "properties": {
+              "avatar": { "type": "string", "nullable": true, "description": "Discord avatar image hash." },
+              "avatar_url": { "type": "string", "format": "uri", "nullable": true },
+              "display_avatar_url": { "type": "string", "format": "uri" },
+              "banner": { "type": "string", "nullable": true, "description": "Discord banner image hash, or null if unavailable." },
+              "banner_url": { "type": "string", "format": "uri", "nullable": true, "description": "Discord CDN URL for the banner image, or null if unavailable." }
+            }
+          }
+        },
         "additionalProperties": true
       },
       "ModerationUser": {

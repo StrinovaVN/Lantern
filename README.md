@@ -70,13 +70,79 @@ curl http://localhost:3003/api/v2/bans \
 
 ### GraphQL
 
-Open `/graphql` in a browser to use **GraphQL Playground** in development or
-production. Browse the schema under **Docs**, or run `{ monitoredUserCount }`
-to try a query.
+#### Run a query in Playground
 
-Send a JSON request to `POST /graphql` on the same host as the REST API, with
-`Content-Type: application/json`. Query `monitoredUserCount` for the total, or
-`user(id: ID!)` for a monitored user's public presence and key-value storage:
+Open [GraphQL Playground](https://lantern.strinovavn.com/graphql) or your local
+`/graphql`. Paste **one GraphQL block at a time** into the left editor and
+click **▶** (Ctrl+Enter). Start with this query, which needs no variables:
+
+```graphql
+query Count {
+  monitoredUserCount
+}
+```
+
+To look up a user's presence and public storage, replace the example ID with
+a monitored Discord user's ID. Keep the quotes around the 17–19 digit ID.
+
+```graphql
+query Presence {
+  user(id: "123456789012345678") {
+    metadata {
+      id
+      username
+      avatar
+      avatar_url
+      banner
+      banner_url
+    }
+    status
+    active_platforms {
+      desktop
+      mobile
+      web
+    }
+    storage {
+      key
+      value
+    }
+  }
+}
+```
+
+In REST, GraphQL and WebSocket metadata, `avatar` and `banner` are Discord
+image hashes. Use `avatar_url` and `banner_url` to display the images.
+Both banner fields are `null` when the user has no banner image.
+
+`"user": null` means the ID is not monitored. An invalid ID returns
+`BAD_USER_INPUT`. If you get `429`, wait one second and retry. Playground's
+automatic schema requests share the [HTTP limit](#rate-limits-and-authentication).
+
+#### Use variables in Playground
+
+Paste this into the **query editor**:
+
+```graphql
+query PresenceById($id: ID!) {
+  user(id: $id) {
+    metadata { username }
+    status
+  }
+}
+```
+
+Open **Query Variables** below the editor and paste only this JSON there
+before running the query:
+
+```json
+{ "id": "123456789012345678" }
+```
+
+#### Send a request over HTTP
+
+For `POST /graphql` with `Content-Type: application/json`, send the query and
+variables together in the JSON request body. This wrapper is for HTTP clients,
+not the Playground editor.
 
 ```json
 {
@@ -85,8 +151,7 @@ Send a JSON request to `POST /graphql` on the same host as the REST API, with
 }
 ```
 
-`user` is `null` for an unmonitored ID. An invalid ID produces a GraphQL error
-with code `BAD_USER_INPUT`. Storage writes and moderation remain available via REST.
+Storage writes and moderation are available via REST.
 
 #### GET `/api/v1/users`
 
@@ -121,9 +186,10 @@ Retrieve the data of users with the specified IDs.
         "discriminator": "0",
         "global_name": "example",
         "avatar": "abcdef1234567890",
-        "avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/123456789012345678.webp",
-        "display_avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/123456789012345678.webp",
-        "banner": "https://cdn.discordapp.com/banners/123456789012345678/abcdef1234567890.webp",
+        "avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/abcdef1234567890.webp",
+        "display_avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/abcdef1234567890.webp",
+        "banner": "fedcba0987654321",
+        "banner_url": "https://cdn.discordapp.com/banners/123456789012345678/fedcba0987654321.webp",
         "bot": false,
         "flags": {
           "human_readable": ["Staff"],
@@ -233,9 +299,10 @@ Retrieve the data of a user with the specified ID.
     "discriminator": "0",
     "global_name": "example",
     "avatar": "abcdef1234567890",
-    "avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/123456789012345678.webp",
-    "display_avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/123456789012345678.webp",
-    "banner": "#5865f2",
+    "avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/abcdef1234567890.webp",
+    "display_avatar_url": "https://cdn.discordapp.com/avatars/123456789012345678/abcdef1234567890.webp",
+    "banner": null,
+    "banner_url": null,
     "bot": false,
     "flags": {
       "human_readable": ["Staff"],

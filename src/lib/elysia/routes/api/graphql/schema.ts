@@ -23,7 +23,10 @@ export const typeDefs = /* GraphQL */ `
     avatar: String
     avatar_url: String
     display_avatar_url: String!
+    """Discord banner image hash."""
     banner: String
+    """Discord CDN URL for the banner image."""
+    banner_url: String
     bot: Boolean!
     monitoring_since: Timestamp!
   }

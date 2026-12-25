@@ -84,6 +84,7 @@ export type BaseUserType = {
     avatar_url: string | null;
     display_avatar_url: string;
     banner: string | null;
+    banner_url: string | null;
     bot: boolean;
     flags: {
       human_readable: string[];
