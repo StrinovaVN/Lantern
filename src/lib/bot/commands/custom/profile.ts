@@ -1,8 +1,7 @@
 import * as Discord from 'discord.js';
-import User from '@/models/User';
-import Storage from '@/models/Storage';
+import { users } from '@/src/lib/database/users';
+import { storages } from '@/src/lib/database/storage';
 import type { CommandType } from '@/src/types';
-import getValidationError from '@/utils/getValidationError';
 
 export default {
   metadata: {
@@ -21,21 +20,16 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const user = await User.findOne({ id: interaction.user.id });
+          const user = await users.get(interaction.user.id);
           if (user?.customProfileBanned) return interaction.error('You are not allowed to customize your profile.');
 
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage?.token) return interaction.error('Please create a token first with `/storage create token`.');
 
           const value = interaction.options.getString('value', true);
 
-          if (!storage.kv) storage.kv = new Map();
-          storage.kv.set('avatar', value);
-
-          const validationError = getValidationError(storage);
+          const validationError = await storages.setValue(storage.userId, 'avatar', value);
           if (validationError) return interaction.error(validationError);
-
-          await storage.save();
 
           return interaction.success(`Your avatar has been set to \`${value}\`.`);
         }
@@ -47,21 +41,16 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const user = await User.findOne({ id: interaction.user.id });
+          const user = await users.get(interaction.user.id);
           if (user?.customProfileBanned) return interaction.error('You are not allowed to customize your profile.');
 
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage?.token) return interaction.error('Please create a token first with `/storage create token`.');
 
           const value = interaction.options.getString('value', true);
 
-          if (!storage.kv) storage.kv = new Map();
-          storage.kv.set('banner', value);
-
-          const validationError = getValidationError(storage);
+          const validationError = await storages.setValue(storage.userId, 'banner', value);
           if (validationError) return interaction.error(validationError);
-
-          await storage.save();
 
           return interaction.success(`Your banner has been set to \`${value}\`.`);
         }
@@ -73,23 +62,18 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const user = await User.findOne({ id: interaction.user.id });
+          const user = await users.get(interaction.user.id);
           if (user?.customProfileBanned) return interaction.error('You are not allowed to customize your profile.');
 
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage?.token) return interaction.error('Please create a token first with `/storage create token`.');
 
           const value = interaction.options.getString('value', true);
 
           if (value.length > 12) return interaction.error('Display name must not exceed 12 characters.');
 
-          if (!storage.kv) storage.kv = new Map();
-          storage.kv.set('displayname', value);
-
-          const validationError = getValidationError(storage);
+          const validationError = await storages.setValue(storage.userId, 'displayname', value);
           if (validationError) return interaction.error(validationError);
-
-          await storage.save();
 
           return interaction.success(`Your display name has been set to \`${value}\`.`);
         }

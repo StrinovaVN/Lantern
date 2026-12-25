@@ -1,5 +1,5 @@
 import { Elysia } from 'elysia';
-import User from '@/models/User';
+import { users } from '@/src/lib/database/users';
 import usersRoute from '@/elysia/routes/api/v1/users';
 import userRoute from '@/elysia/routes/api/v1/users/[user_id]';
 import storageRoute from '@/elysia/routes/api/v1/users/[user_id]/storage';
@@ -10,7 +10,7 @@ import socketRoute from '@/elysia/routes/socket';
 
 const routes = new Elysia({ name: 'routes' })
   .get('/', async () => {
-    const currentlyMonitoringUsers = await User.countDocuments();
+    const currentlyMonitoringUsers = await users.count();
 
     return {
       data: {

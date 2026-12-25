@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia';
 import { cron } from '@elysia/cron';
-import createMongoBackup from '@/scripts/createMongoBackup';
+import createDatabaseBackup from '@/scripts/createDatabaseBackup';
 
 const name = 'databaseBackup';
 
@@ -19,7 +19,7 @@ function createDatabaseBackupCron() {
         logger.error(`Cron ${name} failed:`);
         logger.error(error);
       },
-      run: createMongoBackup
+      run: createDatabaseBackup
     }))
     .onStart(() => {
       logger.log('database', 'Database backup enabled.');

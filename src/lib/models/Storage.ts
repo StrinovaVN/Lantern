@@ -1,7 +1,5 @@
 import mongoose from 'mongoose';
-import createUserData from '@/utils/bot/createUserData';
-import { send as socket_send } from '@/elysia/routes/socket/utils';
-import { ChangeStreamDocument } from 'mongodb';
+import { notifyStorageUpdate } from '../database/notifyStorageUpdate';
 
 const Schema = mongoose.Schema;
 
@@ -57,30 +55,13 @@ export type StorageType = mongoose.InferSchemaType<typeof Storage>;
 
 const Model = mongoose.model('KeyValueStorages', Storage);
 
-Model.watch().on('change', async (metadata: ChangeStreamDocument<StorageType>) => {
-  // @ts-expect-error - The _id property is always present
-  const { documentKey: { _id }, operationType } = metadata;
-
-  // Do not send a socket message if the token was updated
-  if (operationType === 'update') {
-    const { updateDescription } = metadata;
-    if (updateDescription.updatedFields?.token) return;
-  }
-
-  // Find the storage document that was updated
-  const foundStorage = await Model.findById(_id).lean();
-  if (!foundStorage) return;
-
-  const subscribedSockets = [...ActiveSockets.values()]
-    .filter(data => data.subscribed === 'ALL' || data.subscribed.includes(foundStorage.userId));
-  if (!subscribedSockets.length) return;
-
-  const userData = await createUserData(foundStorage.userId, foundStorage.kv || {});
-
-  // Send a message to all active sockets that the user's storage has changed
-  for (const data of subscribedSockets) {
-    socket_send(data.instance, config.server.socket.opcodes.STORAGE_UPDATE, userData);
-  }
-});
+export function watchStorage() {
+  Model.watch().on('change', async change => {
+    if (!('documentKey' in change)) return;
+    if (change.operationType === 'update' && change.updateDescription.updatedFields?.token) return;
+    const storage = await Model.findById(change.documentKey._id).lean();
+    if (storage) await notifyStorageUpdate(storage.userId, storage.kv || {});
+  });
+}
 
 export default Model;

@@ -52,11 +52,21 @@ Requests`, the body is `{"error":"Too many requests."}`. Wait the number of
 seconds in `Retry-After` (currently `1`) before trying again. WebSocket
 connections to `/socket` are exempt.
 
-Public reads need no credentials. A valid `X-API-Key` matching the server's
-`API_KEY` bypasses the limit and is required for `GET /api/v2/bans` and
-`GET /api/v2/timeouts`. A missing or invalid key does not bypass the limit.
-KV writes still require the user's own token in `Authorization`; that token
-alone does not bypass the limit.
+Public reads need no credentials. Each header has a separate purpose:
+
+| Header | Credential | Effect |
+| --- | --- | --- |
+| `X-Access-Key` | Server `ACCESS_KEY` | Required for `GET /api/v2/bans` and `GET /api/v2/timeouts`. These requests still count toward the limit. |
+| `X-Rate-Limit-Key` | Server `RATE_LIMIT_KEY` | Bypasses the HTTP limit only. It grants no access to protected endpoints. |
+| `Authorization` | User's raw KV token | Required for storage writes. |
+
+Send both keys to query moderation endpoints without using the IP quota:
+
+```bash
+curl http://localhost:3003/api/v2/bans \
+  -H "X-Access-Key: $ACCESS_KEY" \
+  -H "X-Rate-Limit-Key: $RATE_LIMIT_KEY"
+```
 
 ### GraphQL
 
@@ -881,9 +891,9 @@ Delete a key-value pair for a specific user.
 
 To self-host Lantern, you will need to have the following prerequisites installed on your system:
 
-- [Bun](https://bun.com) (recommend latest)
+- [Bun](https://bun.com) for local development or [Docker Compose](https://docs.docker.com/compose/) for containers
 - [Git](https://git-scm.com/downloads)
-- [MongoDB](https://www.mongodb.com/try/download/community)
+- [MongoDB](https://www.mongodb.com/try/download/community) if using the default database driver. SQLite is included with Bun.
 
 Once you have the prerequisites installed, follow these steps to self-host Lantern:
 
@@ -899,7 +909,7 @@ git clone https://github.com/StrinovaVN/lantern.git
 cd lantern
 ```
 
-1. Install the required dependencies:
+1. For local development, install the dependencies (skip this step for Docker):
 
 ```bash
 bun install
@@ -909,19 +919,31 @@ bun install
 
 ```env
 DISCORD_BOT_TOKEN=your_discord_bot_token
+DATABASE_DRIVER=mongodb
 MONGODB_URI=your_mongodb_uri
 MONGODB_NAME=your_mongodb_name
-API_KEY=your_private_server_api_key
-RATELIMITER=1
+ACCESS_KEY=your_private_access_key
+RATE_LIMIT_KEY=your_separate_rate_limit_key
+RATE_LIMITER=1
 RATE_LIMIT_TRUSTED_PROXIES=
 KV_TOKEN_ENCRYPTION_SECRET=your_256_bit_encryption_secret
 ```
+
+To use SQLite, set `DATABASE_DRIVER=sqlite` and omit `MONGODB_URI` and `MONGODB_NAME`.
+Lantern creates `database/lantern.sqlite` on startup. Docker Compose mounts the same
+`./database` directory from the host. Leaving `DATABASE_DRIVER` unset keeps MongoDB.
+Switching drivers selects a separate database; it does not migrate existing data.
 
 > [!NOTE]
 >
 > - `KV_TOKEN_ENCRYPTION_SECRET` should be a 256-bit encryption secret that you generate. You can use a tool like [this](https://asecuritysite.com/encryption/plain). This secret is used to encrypt the KV storage token. So make sure to keep it secure.
 
-`RATELIMITER` accepts a positive integer in requests per second. After changing
+When upgrading, replace `API_KEY` with two different secrets and update clients
+to use the [new headers](#rate-limits-and-authentication) instead of `X-API-Key`.
+Leaving `ACCESS_KEY` blank disables access to protected endpoints. Leaving
+`RATE_LIMIT_KEY` blank disables the rate limit bypass.
+
+`RATE_LIMITER` accepts a positive integer in requests per second. After changing
 `.env`, restart the server (with Docker Compose, recreate the `api` container).
 By default the limiter uses the direct peer IP. Behind a reverse proxy, set
 `RATE_LIMIT_TRUSTED_PROXIES` to a comma-separated list of **direct proxy IPs as
@@ -935,18 +957,39 @@ as in the [Caddyfile](Caddyfile).
 base_guild_id = 'your_base_guild_id'
 
 [server]
-port = 8000
+port = 3003
 ```
 
-1. Start the development server:
+### Docker Compose
+
+Keep `server.port = 3003` in `src/config.toml`. Set `LANTERN_PORT` in `.env`
+to change the host port (default `127.0.0.1:3003`). Compose passes `.env` to
+the API at runtime, including `ACCESS_KEY`, `RATE_LIMIT_KEY` and `RATE_LIMITER`.
+
+```bash
+docker compose up -d --build
+docker compose logs -f api
+```
+
+Once the bot connects to Discord, open `http://localhost:3003/docs`. Run
+`docker compose up -d api` after changing `.env` to apply the new settings.
+
+To use the optional Cloudflare-only reverse proxy, set `DOMAIN` to your
+proxied hostname and run `docker compose --profile caddy up -d --build`.
+Caddy forwards requests to `api:3003` over the Compose network. For per-client
+limits, add Caddy's container IP to `RATE_LIMIT_TRUSTED_PROXIES`.
+
+### Local development
+
+Start the development server:
 
 ```bash
 bun dev
 ```
 
-1. With the example port above, open `http://localhost:8000/docs` for REST or `http://localhost:8000/graphql` for GraphQL Playground. The WebSocket URL is `ws://localhost:8000/socket`.
+With the example port above, open `http://localhost:3003/docs` for REST or `http://localhost:3003/graphql` for GraphQL Playground. The WebSocket URL is `ws://localhost:3003/socket`.
 
-2. (Optional) To register/unregister bot commands, run the following command:
+To register or unregister bot commands, run the corresponding command:
 
 ```bash
 bun run register:commands

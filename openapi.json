@@ -3,7 +3,7 @@
   "info": {
     "title": "Lantern API",
     "version": "1.4.1",
-    "description": "Use this reference for Lantern's REST API. For GraphQL, open [Playground](/graphql) or send a JSON query to `POST /graphql`. For live presence updates, connect a WebSocket to `/socket`.\n\nAll HTTP endpoints, including GraphQL and documentation, share a per-IP limit on each server process (default: 1 request per second). A valid `X-API-Key` bypasses the limit. WebSocket connections are exempt. On HTTP 429, wait the number of seconds in `Retry-After` before retrying.\n\nPublic reads do not require credentials. Moderation requires `X-API-Key`. Storage writes require the user's raw KV token in `Authorization`, even when an API key is supplied.",
+    "description": "Use this reference for Lantern's REST API. For GraphQL, open [Playground](/graphql) or send a JSON query to `POST /graphql`. For live presence updates, connect a WebSocket to `/socket`.\n\nAll HTTP endpoints, including GraphQL and documentation, share a per-IP limit on each server process (default: 1 request per second). A valid `X-Rate-Limit-Key` bypasses the limit. WebSocket connections are exempt. On HTTP 429, wait the number of seconds in `Retry-After` before retrying.\n\nPublic reads do not require credentials. Moderation requires `X-Access-Key`. Storage writes require the user's raw KV token in `Authorization`. To bypass the limit on these operations, also send `X-Rate-Limit-Key`.",
     "contact": {
       "name": "Strinova VietNam",
       "url": "https://strinovavn.com"
@@ -35,7 +35,7 @@
   ],
   "security": [
     {},
-    { "ApiKeyAuth": [] }
+    { "RateLimitKeyAuth": [] }
   ],
   "paths": {
     "/": {
@@ -213,7 +213,7 @@
           {
             "KvTokenAuth": []
           },
-          { "KvTokenAuth": [], "ApiKeyAuth": [] }
+          { "KvTokenAuth": [], "RateLimitKeyAuth": [] }
         ],
         "parameters": [
           {
@@ -290,7 +290,7 @@
           {
             "KvTokenAuth": []
           },
-          { "KvTokenAuth": [], "ApiKeyAuth": [] }
+          { "KvTokenAuth": [], "RateLimitKeyAuth": [] }
         ],
         "parameters": [
           {
@@ -333,7 +333,7 @@
           {
             "KvTokenAuth": []
           },
-          { "KvTokenAuth": [], "ApiKeyAuth": [] }
+          { "KvTokenAuth": [], "RateLimitKeyAuth": [] }
         ],
         "parameters": [
           {
@@ -376,7 +376,7 @@
           {
             "KvTokenAuth": []
           },
-          { "KvTokenAuth": [], "ApiKeyAuth": [] }
+          { "KvTokenAuth": [], "RateLimitKeyAuth": [] }
         ],
         "parameters": [
           {
@@ -415,9 +415,8 @@
           "Moderation"
         ],
         "security": [
-          {
-            "ApiKeyAuth": []
-          }
+          { "AccessKeyAuth": [] },
+          { "AccessKeyAuth": [], "RateLimitKeyAuth": [] }
         ],
         "responses": {
           "200": {
@@ -452,9 +451,8 @@
           "Moderation"
         ],
         "security": [
-          {
-            "ApiKeyAuth": []
-          }
+          { "AccessKeyAuth": [] },
+          { "AccessKeyAuth": [], "RateLimitKeyAuth": [] }
         ],
         "responses": {
           "200": {
@@ -483,11 +481,17 @@
   },
   "components": {
     "securitySchemes": {
-      "ApiKeyAuth": {
+      "AccessKeyAuth": {
         "type": "apiKey",
-        "name": "x-api-key",
+        "name": "X-Access-Key",
         "in": "header",
-        "description": "Server API_KEY. Required for moderation; optional on public endpoints to bypass rate limiting."
+        "description": "Server ACCESS_KEY. Required for moderation; does not bypass rate limiting."
+      },
+      "RateLimitKeyAuth": {
+        "type": "apiKey",
+        "name": "X-Rate-Limit-Key",
+        "in": "header",
+        "description": "Server RATE_LIMIT_KEY. Optional on all HTTP endpoints to bypass rate limiting; grants no access to protected data."
       },
       "KvTokenAuth": {
         "type": "apiKey",
@@ -577,7 +581,7 @@
         }
       },
       "Unauthorized": {
-        "description": "The credential required for this operation is missing or invalid: X-API-Key for moderation, or Authorization for storage writes.",
+        "description": "The credential required for this operation is missing or invalid: X-Access-Key for moderation, or Authorization for storage writes.",
         "content": {
           "application/json": {
             "schema": {

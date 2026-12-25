@@ -1,11 +1,10 @@
 import * as Discord from 'discord.js';
 import crypto from 'node:crypto';
-import User from '@/models/User';
-import Storage from '@/models/Storage';
+import { users } from '@/src/lib/database/users';
+import { storages } from '@/src/lib/database/storage';
 import { decrypt, encrypt } from '@/utils/encryption';
 import dedent from 'dedent';
 import type { CommandType } from '@/src/types';
-import getValidationError from '@/utils/getValidationError';
 
 const PROFILE_KEYS = ['avatar', 'banner', 'displayname'] as const;
 
@@ -51,7 +50,7 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const user = await User.findOne({ id: interaction.user.id });
+          const user = await users.get(interaction.user.id);
           if (!user) return interaction.error('We could not find your user data. This generally means you are not in our Discord server.');
 
           const cryptoToken = crypto.randomBytes(16).toString('hex');
@@ -59,11 +58,7 @@ export default {
 
           const encryptedToken = encrypt(token, process.env.KV_TOKEN_ENCRYPTION_SECRET);
 
-          await Storage.findOneAndUpdate(
-            { userId: interaction.user.id },
-            { token: encryptedToken },
-            { upsert: true }
-          );
+          await storages.setToken(interaction.user.id, encryptedToken);
 
           return interaction.success(dedent`
             We have created a new token for your key-value storage.
@@ -79,9 +74,9 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const user = await User.findOne({ id: interaction.user.id });
+          const user = await users.get(interaction.user.id);
 
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage) return interaction.error('We could not find your key-value storage data. Please create a storage first using `/storage create token`.');
 
           const key = interaction.options.getString('key', true);
@@ -89,14 +84,8 @@ export default {
 
           if (user?.customProfileBanned && isCustomProfileKey(key)) return interaction.error('You are not allowed to customize your profile.');
 
-          if (!storage.kv) storage.kv = new Map();
-
-          storage.kv.set(key, value);
-
-          const validationError = getValidationError(storage);
+          const validationError = await storages.setValue(storage.userId, key, value);
           if (validationError) return interaction.error(validationError);
-
-          await storage.save();
 
           return interaction.success(`New key-value pair added to your storage: \`${key}\` -> \`${value}\``);
         }
@@ -108,7 +97,7 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage) return interaction.error('We could not find your key-value storage data. Please create a storage first using `/storage create token`.');
 
           if (!storage.token) return interaction.error('We could not find your token. Please create a new token using `/storage create token`.');
@@ -129,7 +118,7 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage) return interaction.error('We could not find your key-value storage data. Please create a storage first using `/storage create token`.');
 
           const key = interaction.options.getString('key', true);
@@ -140,7 +129,7 @@ export default {
           return interaction.success(`Here is the data for the key \`${key}\`: \`${value}\``);
         },
         autocomplete: async interaction => {
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage || !storage.kv) return [];
 
           const keys = [...storage.kv.keys()];
@@ -155,9 +144,9 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const user = await User.findOne({ id: interaction.user.id });
+          const user = await users.get(interaction.user.id);
 
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage) return interaction.error('We could not find your key-value storage data. Please create a storage first using `/storage create token`.');
 
           const key = interaction.options.getString('key', true);
@@ -165,12 +154,8 @@ export default {
 
           if (user?.customProfileBanned && isCustomProfileKey(key)) return interaction.error('You are not allowed to customize your profile.');
 
-          storage.kv?.set(key, value);
-
-          const validationError = getValidationError(storage);
+          const validationError = await storages.setValue(storage.userId, key, value);
           if (validationError) return interaction.error(validationError);
-
-          await storage.save();
 
           return interaction.success(`Data for the key \`${key}\` updated to \`${value}\`.`);
         }
@@ -182,25 +167,21 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const user = await User.findOne({ id: interaction.user.id });
+          const user = await users.get(interaction.user.id);
 
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage) return interaction.error('We could not find your key-value storage data. Please create a storage first using `/storage create token`.');
 
           const key = interaction.options.getString('key', true);
 
           if (user?.customProfileBanned && isCustomProfileKey(key)) return interaction.error('You are not allowed to customize your profile.');
 
-          storage.kv?.delete(key);
-
-          if (!storage.kv?.size) delete storage.kv;
-
-          await storage.save();
+          await storages.deleteKeys(storage.userId, [key]);
 
           return interaction.success(`Data for the key \`${key}\` deleted.`);
         },
         autocomplete: async interaction => {
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage?.kv) return [];
 
           const keys = [...storage.kv.keys()];
@@ -215,7 +196,7 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage) return interaction.error('We could not find your key-value storage data. Please create a storage first using `/storage create token`.');
 
           if (!storage.kv?.size) return interaction.error('There is no data in your key-value storage.');
@@ -243,7 +224,7 @@ export default {
         command: async interaction => {
           await interaction.deferReply({ ephemeral: !!interaction.guild });
 
-          const storage = await Storage.findOne({ userId: interaction.user.id });
+          const storage = await storages.get(interaction.user.id);
           if (!storage) return interaction.error('We could not find your key-value storage data. Please create a storage first using `/storage create token`.');
 
           const components = [
@@ -264,12 +245,10 @@ export default {
         },
         component: {
           'confirmResetStorage': async interaction => {
-            const storage = await Storage.findOne({ userId: interaction.user.id });
+            const storage = await storages.get(interaction.user.id);
             if (!storage) return interaction.error('We could not find your key-value storage data. Please create a storage first using `/storage create token`.');
 
-            delete storage.kv;
-
-            await storage.save();
+            await storages.clear(storage.userId);
 
             return interaction.success('Your key-value storage has been reset.');
           },

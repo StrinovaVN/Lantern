@@ -1,7 +1,7 @@
 import { apollo } from '@elysia/apollo';
 import { GraphQLError } from 'graphql';
 import { validateUserId } from '@/elysia/middlewares/validateRequest';
-import User from '@/models/User';
+import { users } from '@/src/lib/database/users';
 import type { SpotifyActivity, UserData } from '@/src/types';
 import findMonitoredUser from '@/utils/bot/findMonitoredUser';
 import { typeDefs } from './schema';
@@ -15,7 +15,7 @@ const graphqlRoute = await apollo({
   typeDefs,
   resolvers: {
     Query: {
-      monitoredUserCount: () => User.countDocuments().exec(),
+      monitoredUserCount: () => users.count(),
       async user(_: unknown, { id }: { id: string }) {
         const validation = validateUserId(id);
         if (!validation.success) {

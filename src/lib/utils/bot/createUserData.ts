@@ -194,7 +194,7 @@ async function createUserData(user_id: string, kv: Map<string, string> | {}): Pr
     },
     active_platforms: activePlatforms,
     activities: parsedActivites,
-    storage: kv,
+    storage: kv instanceof Map ? Object.fromEntries(kv) : kv,
     server_tag: serverTag
   };
 

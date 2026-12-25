@@ -1,6 +1,6 @@
 import { Elysia } from 'elysia';
-import User from '@/models/User';
-import Storage from '@/models/Storage';
+import { users } from '@/src/lib/database/users';
+import { storages } from '@/src/lib/database/storage';
 import { decrypt } from '@/utils/encryption';
 import { validateUserId } from '@/elysia/middlewares/validateRequest';
 
@@ -18,17 +18,17 @@ const storageRoute = new Elysia({ name: 'storage-route' })
       return status(404, { error: `User ${userId} is not being monitored by Lantern.` });
     }
 
-    const user = await User.findOne({ id: userId }).lean();
+    const user = await users.get(userId);
     if (!user) {
       return status(404, { error: `User ${userId} is not being monitored by Lantern.` });
     }
 
-    const storage = await Storage.findOne({ userId });
+    const storage = await storages.get(userId);
     if (!storage) {
       return status(404, { error: `User ${userId} does not have any storage.` });
     }
 
-    return storage.kv || {};
+    return Object.fromEntries(storage.kv || []);
   })
   .delete('/api/v1/users/:user_id/storage', async ({ params, headers, status }) => {
     const validation = validateUserId(params.user_id);
@@ -43,12 +43,12 @@ const storageRoute = new Elysia({ name: 'storage-route' })
       return status(404, { error: `User ${userId} is not being monitored by Lantern.` });
     }
 
-    const user = await User.findOne({ id: userId }).lean();
+    const user = await users.get(userId);
     if (!user) {
       return status(404, { error: `User ${userId} is not being monitored by Lantern.` });
     }
 
-    const storage = await Storage.findOne({ userId });
+    const storage = await storages.get(userId);
     if (!storage) {
       return status(404, { error: `User ${userId} does not have any storage.` });
     }
@@ -58,9 +58,7 @@ const storageRoute = new Elysia({ name: 'storage-route' })
     const decryptedToken = decrypt(storage.token, process.env.KV_TOKEN_ENCRYPTION_SECRET);
     if (headers.authorization !== decryptedToken) return status(401, { error: 'Unauthorized.' });
 
-    delete storage.kv;
-
-    await storage.save();
+    await storages.clear(userId);
 
     return { success: true };
   });

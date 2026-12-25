@@ -12,28 +12,32 @@ services:
     environment:
       NODE_ENV: production
     ports:
-      - "127.0.0.1:${LANTERN_PORT}:3000"
+      - "127.0.0.1:${LANTERN_PORT:-3003}:3003"
     volumes:
       - ./src/config.toml:/app/src/config.toml:ro
+      - ./database:/app/database
       - lantern_logs:/app/logs
       - lantern_backups:/app/database-backups
 
-  # caddy:
-  #   image: caddy:2.9-alpine
-  #   restart: unless-stopped
-  #   ports:
-  #     - "80:80"
-  #     - "443:443"
-  #   volumes:
-  #     - ./Caddyfile:/etc/caddy/Caddyfile:ro
-  #     - caddy_data:/data
-  #     - caddy_config:/config
-  #   depends_on:
-  #     api:
-  #       condition: service_started
+  caddy:
+    profiles: ["caddy"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      LANTERN_HOST: api
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
 
 volumes:
   lantern_logs:
   lantern_backups:
-  # caddy_data:
-  # caddy_config:
+  caddy_data:
+  caddy_config:

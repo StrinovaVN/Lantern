@@ -1,20 +1,21 @@
 import mongoose from 'mongoose';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync, readFile, createWriteStream } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, readFile, createWriteStream } from 'node:fs';
+import { join } from 'node:path';
+import { Database } from 'bun:sqlite';
+import { databaseDriver } from '@/src/lib/database/driver';
+import { sqlite } from '@/src/lib/database/sqlite';
 import { ZipArchive } from 'archiver';
 import * as Discord from 'discord.js';
 
 const promisifiedExec = promisify(exec);
 
-async function createMongoBackup() {
+async function createDatabaseBackup() {
   if (!existsSync(config.database.backup.output_dir)) {
     mkdirSync(config.database.backup.output_dir, { recursive: true });
     logger.warn('Backup directory not found. Creating new directory:', config.database.backup.output_dir);
   }
-
-  const databaseIsReady = mongoose.connection.readyState === mongoose.STATES.connected;
-  if (!databaseIsReady) throw new Error('Database connection not established.');
 
   logger.info('Taking backup of database..');
 
@@ -23,9 +24,13 @@ async function createMongoBackup() {
 
   if (existsSync(backupPath)) throw new Error('Backup already exists for today.');
 
-  const cmd = generateBackupCommand(process.env.MONGODB_URI, backupPath, config.database.backup.exclude_collections);
-
-  await promisifiedExec(cmd);
+  if (databaseDriver === 'sqlite') {
+    createSqliteBackup(backupPath, config.database.backup.exclude_collections);
+  } else {
+    if (mongoose.connection.readyState !== mongoose.STATES.connected) throw new Error('Database connection not established.');
+    const cmd = generateBackupCommand(process.env.MONGODB_URI, backupPath, config.database.backup.exclude_collections);
+    await promisifiedExec(cmd);
+  }
 
   if (config.database.backup.discord_channel) {
     if (!global.client) throw new Error('Discord client not established.');
@@ -46,6 +51,28 @@ async function createMongoBackup() {
 
 function getFormattedDate() {
   return new Date().toISOString().split('T')?.[0] || 'unknown-date';
+}
+
+function createSqliteBackup(backupPath: string, excluded: string[]) {
+  const staging = mkdtempSync(`${backupPath}-`);
+  const filename = join(staging, 'lantern.sqlite');
+  try {
+    sqlite().query('VACUUM INTO ?').run(filename);
+    if (excluded.includes('users') || excluded.includes('keyvaluestorages')) {
+      const snapshot = new Database(filename);
+      try {
+        snapshot.run('PRAGMA foreign_keys = ON');
+        if (excluded.includes('users')) snapshot.run('DELETE FROM users');
+        if (excluded.includes('keyvaluestorages')) snapshot.run('DELETE FROM keyvaluestorages');
+        snapshot.run('VACUUM');
+      } finally {
+        snapshot.close();
+      }
+    }
+    renameSync(staging, backupPath);
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 function generateBackupPath(date: string) {
@@ -77,4 +104,4 @@ async function createZipBuffer(dirPath: string): Promise<Buffer> {
   });
 }
 
-export default createMongoBackup;
+export default createDatabaseBackup;

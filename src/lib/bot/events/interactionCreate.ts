@@ -1,6 +1,6 @@
 import * as Discord from 'discord.js';
 import getCommandName from '@/src/lib/utils/bot/getCommandName';
-import Storage from '@/models/Storage';
+import { storages } from '@/src/lib/database/storage';
 import type { CommandType, EventType } from '@/src/types';
 import createUserData from '@/utils/bot/createUserData';
 
@@ -59,7 +59,7 @@ export default {
 
       // "My User Data" Button
       if (interaction.customId === 'my-user-data') {
-        const storage = await Storage.findOne({ userId: interaction.user.id });
+        const storage = await storages.get(interaction.user.id);
         const data = await createUserData(interaction.user.id, storage?.kv || {});
 
         const embed = new Discord.EmbedBuilder()

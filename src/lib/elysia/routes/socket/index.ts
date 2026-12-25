@@ -1,11 +1,11 @@
 import { Elysia } from 'elysia';
 import { websocket } from 'elysia/websocket';
 import * as Discord from 'discord.js';
-import User from '@/models/User';
+import { users as userStore } from '@/src/lib/database/users';
 import getZodError from '@/utils/getZodError';
 import createUserData from '@/utils/bot/createUserData';
 import { disconnect, send, type Socket } from '@/elysia/routes/socket/utils';
-import Storage from '@/models/Storage';
+import { storages as storageStore } from '@/src/lib/database/storage';
 import { InitSchema } from '@/elysia/routes/socket/schemas';
 
 type InitData = {
@@ -32,12 +32,12 @@ async function subscribeToUsers(
   const subscribedToAll = user_id === 'ALL';
 
   if (user_id && !subscribedToAll) {
-    const user = await User.findOne({ id: user_id });
+    const user = await userStore.get(user_id);
     if (!user) return send(socket, Opcodes.ERROR, `User ${user_id} not found.`);
   }
 
   if (user_ids) {
-    const users = await User.find({ id: { $in: user_ids } });
+    const users = await userStore.list(user_ids);
     if (users.length !== user_ids.length) {
       const missingUserIds = user_ids.filter(id => !users.map(user => user.id).includes(id));
 
@@ -157,8 +157,8 @@ const socketRoute = new Elysia({ name: 'socket-route' })
           logger.log('socket', `New websocket connection: ${socket.id}`);
 
           if (subscribedToAll) {
-            const users = await User.find();
-            const storages = await Storage.find({ userId: { $in: users.map(user => user.id) } });
+            const users = await userStore.list();
+            const storages = await storageStore.list(users.map(user => user.id));
             const userData = await Promise.all(users.map(user => createUserData(
               user.id,
               storages.find(storage => storage.userId === user.id)?.kv || {}
@@ -168,7 +168,7 @@ const socketRoute = new Elysia({ name: 'socket-route' })
 
             logger.log('socket', `Websocket connection ${socket.id} subscribed to all users.`);
           } else if (data.user_id) {
-            const userStorage = await Storage.findOne({ userId: data.user_id });
+            const userStorage = await storageStore.get(data.user_id);
 
             send(
               socket,
@@ -178,8 +178,8 @@ const socketRoute = new Elysia({ name: 'socket-route' })
 
             logger.log('socket', `Websocket connection ${socket.id} subscribed to user ${data.user_id}.`);
           } else {
-            const users = await User.find({ id: { $in: data.user_ids } });
-            const storages = await Storage.find({ userId: { $in: users.map(user => user.id) } });
+            const users = await userStore.list(data.user_ids);
+            const storages = await storageStore.list(users.map(user => user.id));
             const userData = await Promise.all(users.map(user => createUserData(
               user.id,
               storages.find(storage => storage.userId === user.id)?.kv || {}

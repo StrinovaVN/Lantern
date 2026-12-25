@@ -3,6 +3,7 @@ node_modules/
 logs/
 dist/
 database-backups/
+/database/
 
 # ide
 .vscode
@@ -11,3 +12,6 @@ database-backups/
 # config
 config.toml
 src/config.toml
+
+/.agents
+skills-lock.*

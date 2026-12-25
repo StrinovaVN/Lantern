@@ -91,9 +91,11 @@ declare global {
     interface ProcessEnv {
       NODE_ENV: 'development' | 'production';
       DISCORD_BOT_TOKEN: string;
+      DATABASE_DRIVER?: 'mongodb' | 'sqlite';
       MONGODB_URI: string;
       MONGODB_NAME: string;
-      API_KEY: string;
+      ACCESS_KEY?: string;
+      RATE_LIMIT_KEY?: string;
       KV_TOKEN_ENCRYPTION_SECRET: string;
     }
   }

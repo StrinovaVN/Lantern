@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { status, type Server } from 'elysia';
 
 function cleanIp(ip: string | null): string {
@@ -28,14 +29,29 @@ function sendError(message: string, statusCode: number = 500) {
   });
 }
 
-function hasValidApiKey(request: Request): boolean {
-  const apiKey = process.env.API_KEY;
-  return Boolean(apiKey) && request.headers.get('x-api-key') === apiKey;
+function matchesKey(value: string | null, secret: string | undefined): boolean {
+  if (!value || !secret?.trim()) return false;
+
+  const supplied = Buffer.from(value);
+  const expected = Buffer.from(secret);
+
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
+
+function requireAccessKey({ request }: { request: Request }) {
+  if (!matchesKey(request.headers.get('x-access-key'), process.env.ACCESS_KEY)) {
+    return status(401, { error: 'Unauthorized.' });
+  }
+}
+
+function hasValidRateLimitKey(request: Request): boolean {
+  return matchesKey(request.headers.get('x-rate-limit-key'), process.env.RATE_LIMIT_KEY);
 }
 
 export {
   cleanIp,
   getClientIp,
-  hasValidApiKey,
+  hasValidRateLimitKey,
+  requireAccessKey,
   sendError
 };

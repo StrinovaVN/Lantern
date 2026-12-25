@@ -1,13 +1,13 @@
 import { Elysia } from 'elysia';
 import { cron } from '@elysia/cron';
 import * as Discord from 'discord.js';
-import User from '@/models/User';
+import { users } from '@/src/lib/database/users';
 
 const name = 'updateClientActivityState';
 const pattern = '0 */3 * * *';
 
 async function updateClientActivityState(): Promise<void> {
-  const currentlyMonitoringUsers = await User.countDocuments();
+  const currentlyMonitoringUsers = await users.count();
   const state = `Monitoring ${currentlyMonitoringUsers} users`;
 
   client.user!.setActivity({

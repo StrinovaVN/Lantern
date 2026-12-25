@@ -1,8 +1,7 @@
 import { Elysia } from 'elysia';
-import User from '@/models/User';
-import Storage from '@/models/Storage';
+import { users } from '@/src/lib/database/users';
+import { storages } from '@/src/lib/database/storage';
 import { decrypt } from '@/utils/encryption';
-import getValidationError from '@/utils/getValidationError';
 import {
   validateStorageKey,
   validateStorageValue,
@@ -50,7 +49,7 @@ async function findStorage(userId: string) {
     };
   }
 
-  const user = await User.findOne({ id: userId }).lean();
+  const user = await users.get(userId);
   if (!user) {
     return {
       success: false as const,
@@ -59,7 +58,7 @@ async function findStorage(userId: string) {
     };
   }
 
-  const storage = await Storage.findOne({ userId });
+  const storage = await storages.get(userId);
   if (!storage) {
     return {
       success: false as const,
@@ -111,13 +110,8 @@ const storageKeyRoute = new Elysia({ name: 'storage-key-route' })
     const authorizationError = authorizeStorage(storage, headers.authorization);
     if (authorizationError) return status(401, { error: authorizationError });
 
-    if (!storage.kv) storage.kv = new Map();
-    storage.kv.set(key, valueValidation.data.value);
-
-    const validationError = getValidationError(storage);
+    const validationError = await storages.setValue(userId, key, valueValidation.data.value);
     if (validationError) return status(400, { error: validationError });
-
-    await storage.save();
 
     return { success: true };
   })
@@ -130,10 +124,8 @@ const storageKeyRoute = new Elysia({ name: 'storage-key-route' })
     if (!result.success) return status(result.statusCode, { error: result.error });
 
     const { storage } = result;
-    if (!storage.kv) storage.kv = new Map();
-
-    const value = storage.kv.get(key);
-    if (!value) {
+    const value = storage.kv?.get(key);
+    if (value === undefined) {
       return status(404, { error: `Key ${key} does not exist in the storage.` });
     }
 
@@ -154,17 +146,12 @@ const storageKeyRoute = new Elysia({ name: 'storage-key-route' })
     const authorizationError = authorizeStorage(storage, headers.authorization);
     if (authorizationError) return status(401, { error: authorizationError });
 
-    if (!storage.kv) storage.kv = new Map();
-    if (!storage.kv.has(key)) {
+    if (!storage.kv?.has(key)) {
       return status(404, { error: `Key ${key} does not exist in the storage.` });
     }
 
-    storage.kv.set(key, valueValidation.data.value);
-
-    const validationError = getValidationError(storage);
+    const validationError = await storages.setValue(userId, key, valueValidation.data.value);
     if (validationError) return status(400, { error: validationError });
-
-    await storage.save();
 
     return { success: true };
   })
@@ -180,15 +167,11 @@ const storageKeyRoute = new Elysia({ name: 'storage-key-route' })
     const authorizationError = authorizeStorage(storage, headers.authorization);
     if (authorizationError) return status(401, { error: authorizationError });
 
-    if (!storage.kv) storage.kv = new Map();
-    if (!storage.kv.has(key)) {
+    if (!storage.kv?.has(key)) {
       return status(404, { error: `Key ${key} does not exist in the storage.` });
     }
 
-    storage.kv.delete(key);
-    if (storage.kv.size === 0) delete storage.kv;
-
-    await storage.save();
+    await storages.deleteKeys(userId, [key]);
 
     return { success: true };
   });

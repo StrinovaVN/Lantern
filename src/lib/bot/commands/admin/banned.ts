@@ -1,7 +1,7 @@
 import * as Discord from 'discord.js';
 import type { CommandType } from '@/src/types';
-import User from '@/models/User';
-import Storage from '@/models/Storage';
+import { users } from '@/src/lib/database/users';
+import { storages } from '@/src/lib/database/storage';
 
 const PROFILE_KEYS = ['avatar', 'banner', 'displayname'] as const;
 
@@ -27,20 +27,12 @@ export default {
 
           const user = interaction.options.getUser('user', true);
 
-          const storage = await Storage.findOne({ userId: user.id });
+          const storage = await storages.get(user.id);
           if (storage?.kv) {
-            for (const key of PROFILE_KEYS) storage.kv.delete(key);
-
-            if (!storage.kv.size) delete storage.kv;
-
-            await storage.save();
+            await storages.deleteKeys(user.id, PROFILE_KEYS);
           }
 
-          await User.findOneAndUpdate(
-            { id: user.id },
-            { customProfileBanned: true },
-            { upsert: true }
-          );
+          await users.banCustomProfile(user.id);
 
           return interaction.success(`\`${user.tag}\` can no longer customize their profile, and their custom values were reset.`);
         }

@@ -5,7 +5,7 @@ import fetchEvents from '@/bot/handlers/events/fetchEvents';
 import listenEvents from '@/bot/handlers/events/listenEvents';
 import createServer from '@/elysia/createServer';
 import syncUsers from '@/src/lib/utils/bot/syncUsers';
-import User from '@/models/User';
+import { users } from '@/src/lib/database/users';
 
 async function createClient() {
   const client = new Discord.Client({
@@ -52,9 +52,7 @@ async function createClient() {
         // Cache last seen dates
         client.lastSeens = new Discord.Collection();
 
-        const usersWithLastSeen = await User.find({ lastSeenAt: { $ne: null } })
-          .select('id lastSeenAt')
-          .lean();
+        const usersWithLastSeen = await users.withLastSeen();
 
         usersWithLastSeen.forEach(user => {
           if (!user.lastSeenAt) return;

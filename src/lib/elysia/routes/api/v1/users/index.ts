@@ -1,7 +1,7 @@
 import { Elysia } from 'elysia';
-import User from '@/models/User';
+import { users } from '@/src/lib/database/users';
 import createUserData from '@/utils/bot/createUserData';
-import Storage from '@/models/Storage';
+import { storages } from '@/src/lib/database/storage';
 import { validateBulkUserIds } from '@/elysia/middlewares/validateRequest';
 
 const usersRoute = new Elysia({ name: 'users-route' })
@@ -17,16 +17,16 @@ const usersRoute = new Elysia({ name: 'users-route' })
       });
     }
 
-    const users = await User.find({ id: { $in: userIds } }).lean();
+    const monitored = await users.list(userIds);
 
-    const notMonitoredUsers = userIds.filter(id => !users.some(({ id: userId }) => userId === id));
+    const notMonitoredUsers = userIds.filter(id => !monitored.some(({ id: userId }) => userId === id));
     if (notMonitoredUsers.length === userIds.length) {
       return status(404, { error: 'Users you requested are not monitored by Lantern.' });
     }
 
-    const usersStorages = await Storage.find({ userId: { $in: userIds } });
+    const usersStorages = await storages.list(userIds);
 
-    return Promise.all(users.map(user => {
+    return Promise.all(monitored.map(user => {
       const userStorage = usersStorages.find(({ userId }) => userId === user.id);
 
       return createUserData(user.id, userStorage?.kv || {});

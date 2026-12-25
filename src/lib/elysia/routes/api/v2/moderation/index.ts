@@ -1,6 +1,6 @@
 import type { User } from 'discord.js';
 import { Elysia } from 'elysia';
-import { hasValidApiKey } from '@/elysia/middlewares/addCustomMethods';
+import { requireAccessKey } from '@/elysia/middlewares/addCustomMethods';
 
 function createUserData(user: User) {
   return {
@@ -14,11 +14,7 @@ function createUserData(user: User) {
 }
 
 const moderationRoute = new Elysia({ name: 'moderation-route' })
-  .onBeforeHandle(({ request, status }) => {
-    if (!hasValidApiKey(request)) {
-      return status(401, { error: 'Unauthorized.' });
-    }
-  })
+  .onBeforeHandle(requireAccessKey)
   .get('/api/v2/bans', async ({ status }) => {
     const guild = client.guilds.cache.get(config.base_guild_id);
     if (!guild) return status(503, { error: 'Base guild is not available.' });
